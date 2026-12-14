@@ -140,6 +140,25 @@ jobs:
           s=s.replace(marker,methods+marker,1)
           p.write_text(s)
           PY
+          python3 scripts/check-editor.py "$assets/index.html"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('extracted/TextOnImage/app/src/main/java/com/textonimage/app/MainActivity.java')
+          s=p.read_text()
+          s=s.replace('setAllowFileAccess(true)', 'setAllowFileAccess(false)').replace('setAllowFileAccessFromFileURLs(true)', 'setAllowFileAccessFromFileURLs(false)').replace('setAllowUniversalAccessFromFileURLs(true)', 'setAllowUniversalAccessFromFileURLs(false)').replace('setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW)', 'setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)')
+          marker='public boolean save(String name, String mime, String base64) {'
+          assert marker in s
+          s=s.replace(marker,marker+'\n                if (name == null || name.length() > 200 || name.contains("/") || name.contains(String.valueOf((char)92)) || mime == null || !mime.matches("image/(png|jpeg|webp)|application/json") || base64 == null || base64.length() > 140000000) return false;')
+          p.write_text(s)
+          for p in Path('extracted/TextOnImage/app').glob('build.gradle*'):
+              s=p.read_text()
+              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>39',s)
+              assert n, 'versionCode missing'
+              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"39.0"',s)
+              assert n, 'versionName missing'
+              p.write_text(s)
+          PY
           settings=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
           test -n "$settings"
           cd "$(dirname "$settings")"
@@ -148,6 +167,29 @@ jobs:
           else
             gradle assembleDebug
           fi
+      - name: Optional persistent release signing
+        env:
+          SIGNING_KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY_B64" ]; then
+            echo "::warning::Persistent signing key not configured; APK uses debug signing."
+            exit 0
+          fi
+          test -n "$SIGNING_STORE_PASSWORD"
+          test -n "$SIGNING_ALIAS"
+          test -n "$SIGNING_KEY_PASSWORD"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$key"
+          apk=$(find extracted -type f -name '*.apk' -path '*/build/outputs/apk/*' -print -quit)
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" sign --ks "$key" --ks-key-alias "$SIGNING_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out "$apk.signed" "$apk"
+          "$apksigner" verify "$apk.signed"
+          mv "$apk.signed" "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: TextOnImage-APK
@@ -164,6 +206,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v39-stage5.apk
-          tag="v39-stage5-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v39-stage5.apk --title "TextOnImage V39 PRO - Stage 5" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v39-pro.apk
+          tag="v39-pro-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v39-pro.apk --title "TextOnImage V39 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
