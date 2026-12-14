@@ -165,9 +165,9 @@ jobs:
           p.write_text(s)
           for p in Path('extracted/TextOnImage/app').glob('build.gradle*'):
               s=p.read_text()
-              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>43',s)
+              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>44',s)
               assert n, 'versionCode missing'
-              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"43.0"',s)
+              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"44.0"',s)
               assert n, 'versionName missing'
               p.write_text(s)
           PY
@@ -238,6 +238,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v43-pro.apk
-          tag="v43-pro-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v43-pro.apk --title "TextOnImage V43 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v44-pro.apk
+          tag="v44-pro-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v44-pro.apk --title "TextOnImage V44 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
