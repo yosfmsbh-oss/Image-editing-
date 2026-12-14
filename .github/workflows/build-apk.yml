@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'text-on-image-v38.html'
+      - 'patches/v39-stage1.js'
       - 'TextOnImage-android.zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
@@ -40,6 +41,17 @@ jobs:
           unzip -q TextOnImage-android.zip -d extracted
           cp text-on-image-v38.html extracted/TextOnImage/app/src/main/assets/index.html
           assets=extracted/TextOnImage/app/src/main/assets
+          node --check patches/v39-stage1.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('extracted/TextOnImage/app/src/main/assets/index.html')
+          s=p.read_text()
+          patch=Path('patches/v39-stage1.js').read_text()
+          assert '</script>' not in patch
+          end=s.rfind('</script>')
+          assert end!=-1
+          p.write_text(s[:end]+'\n'+patch+'\n'+s[end:])
+          PY
           mkdir -p "$assets/vendor"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js -o "$assets/vendor/JsBarcode.all.min.js"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js -o "$assets/vendor/qrcode.min.js"
@@ -91,6 +103,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v38.apk
-          tag="v38-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v38.apk --title "TextOnImage V38 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v39-stage1.apk
+          tag="v39-stage1-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v39-stage1.apk --title "TextOnImage V39 PRO - Stage 1" --notes "Android APK build" --target "$GITHUB_SHA"
