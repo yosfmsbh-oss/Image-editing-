@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     paths:
-      - 'text-on-image-v37.html'
+      - 'text-on-image-v38.html'
       - 'TextOnImage-android.zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import re, pathlib, subprocess
-          s=pathlib.Path('text-on-image-v37.html').read_text()
+          s=pathlib.Path('text-on-image-v38.html').read_text()
           assert s.strip().endswith('</html>')
           for i, script in enumerate(re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>',s)):
               p=pathlib.Path('/tmp') / ('editor-%s.js' % i)
@@ -38,12 +38,35 @@ jobs:
         shell: bash
         run: |
           unzip -q TextOnImage-android.zip -d extracted
-          cp text-on-image-v37.html extracted/TextOnImage/app/src/main/assets/index.html
+          cp text-on-image-v38.html extracted/TextOnImage/app/src/main/assets/index.html
           assets=extracted/TextOnImage/app/src/main/assets
           mkdir -p "$assets/vendor"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js -o "$assets/vendor/JsBarcode.all.min.js"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js -o "$assets/vendor/qrcode.min.js"
           sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js|vendor/JsBarcode.all.min.js|g; s|https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js|vendor/qrcode.min.js|g' "$assets/index.html"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('extracted/TextOnImage/app/src/main/java/com/textonimage/app/MainActivity.java')
+          s=p.read_text()
+          old='return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));'
+          new='''String path = u.getPath();
+                    if (path == null || path.equals("/") || path.equals("/index.html"))
+                        return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
+                    if (path.equals("/vendor/JsBarcode.all.min.js") || path.equals("/vendor/qrcode.min.js"))
+                        return new WebResourceResponse("application/javascript", "UTF-8", getAssets().open(path.substring(1)));
+                    return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));'''
+          assert old in s
+          s=s.replace(old,new)
+          s=s.replace('public void save(String name, String mime, String base64)', 'public boolean save(String name, String mime, String base64)')
+          s=s.replace('String message;\n            try {','String message;\n            boolean success = false;\n            Uri uri = null;\n            try {')
+          s=s.replace('Uri uri = cr.insert(where, v);','v.put(MediaStore.MediaColumns.IS_PENDING, 1);\n                uri = cr.insert(where, v);\n                if (uri == null) throw new IOException("Insert failed");')
+          s=s.replace('out.write(Base64.decode(base64, Base64.DEFAULT));','if (out == null) throw new IOException("Open failed");\n                    out.write(Base64.decode(base64, Base64.DEFAULT));')
+          s=s.replace('message = image ?', 'ContentValues done = new ContentValues();\n                done.put(MediaStore.MediaColumns.IS_PENDING, 0);\n                if (cr.update(uri, done, null, null) < 1) throw new IOException("Publish failed");\n                success = true;\n                message = image ?')
+          s=s.replace('} catch (Exception e) {\n                message =','} catch (Exception e) {\n                if (uri != null) { try { cr.delete(uri, null, null); } catch (Exception ignored) {} }\n                message =')
+          s=s.replace('Toast.LENGTH_LONG).show());','Toast.LENGTH_LONG).show());\n            return success;')
+          assert 'return success;' in s and 'public boolean save(' in s
+          p.write_text(s)
+          PY
           settings=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
           test -n "$settings"
           cd "$(dirname "$settings")"
@@ -68,6 +91,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v37.apk
-          tag="v37-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v37.apk --title "TextOnImage V37 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v38.apk
+          tag="v38-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v38.apk --title "TextOnImage V38 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
