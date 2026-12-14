@@ -41,6 +41,24 @@ input[type=text],select,textarea{background:var(--glass-button);border:1px solid
 @media(max-height:480px){nav{border-radius:20px}nav button{min-height:40px}.top{padding-block:2px}}
 @media(prefers-reduced-motion:reduce){button{transition:none!important}}
 `;
+ style.textContent+=`
+:root{--glass:rgba(255,255,255,.23);--glass-edge:rgba(255,255,255,.85);--glass-button:rgba(255,255,255,.24);--glass-sky:#e8e9ec;--glass-floor:#f4f4f6;--glass-shadow:rgba(0,0,0,.13)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--glass:rgba(24,24,26,.38);--glass-edge:rgba(255,255,255,.27);--glass-button:rgba(255,255,255,.08);--glass-sky:#29292d;--glass-floor:#101012}}
+:root[data-theme="dark"]{--glass:rgba(24,24,26,.38);--glass-edge:rgba(255,255,255,.27);--glass-button:rgba(255,255,255,.08);--glass-sky:#29292d;--glass-floor:#101012}
+.top,.tools,#sheet,nav,#slots,#save-format-dialog{box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -1px 2px rgba(255,255,255,.15),0 5px 18px var(--glass-shadow)}
+.top,.tools,#sheet{background:var(--glass)}
+.top{border-radius:28px}.tools{border-radius:25px}
+.logo,button.main,#b-save:not(:disabled),#export-confirm{background:var(--glass-button)!important;color:var(--ink)!important;border-color:var(--glass-edge)!important}
+button.on,#sheet .tabs button.on,nav button.on{background:var(--glass-button)!important;color:var(--acc)!important}
+nav{isolation:isolate;overflow:hidden;border-radius:999px;background:var(--glass);backdrop-filter:blur(5px) saturate(145%);-webkit-backdrop-filter:blur(5px) saturate(145%)}
+nav button{position:relative;z-index:1;border-radius:999px;transition:transform .26s cubic-bezier(.2,1.7,.4,1),background .18s ease}
+nav button:active,button:not(.sw):active{transform:scale(.94)}
+nav .glass-optics{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;border-radius:inherit}
+nav.optics-ready{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+#sheet .shead{background:var(--glass-button)}
+#save-format-dialog{backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%)}
+@media(prefers-reduced-motion:reduce){nav button,button{transition:none!important}nav button:active,button:not(.sw):active{transform:none}}
+`;
  document.head.append(style);
  document.documentElement.dataset.design='liquid-glass';
  const theme=document.createElement('button');theme.type='button';theme.id='glass-theme';theme.textContent='المظهر: تلقائي';theme.setAttribute('aria-label','تغيير مظهر التطبيق');
