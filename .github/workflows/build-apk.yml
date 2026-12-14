@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           unzip -q TextOnImage-android.zip -d extracted
-          cp text-on-image-v34.html extracted/TextOnImage/app/src/main/assets/index.html
+          cp text-on-image-v35.html extracted/TextOnImage/app/src/main/assets/index.html
           settings=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
           test -n "$settings"
           cd "$(dirname "$settings")"
@@ -44,6 +44,6 @@ jobs:
         run: |
           apk=$(find extracted -type f -name '*.apk' -path '*/build/outputs/apk/*' -print -quit)
           test -n "$apk"
-          cp "$apk" TextOnImage-v34.apk
-          tag="v34-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v34.apk --title "TextOnImage V34" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v35.apk
+          tag="v35-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v35.apk --title "TextOnImage V35 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
