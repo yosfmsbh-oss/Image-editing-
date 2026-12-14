@@ -27,6 +27,22 @@ const assert=require('node:assert/strict');
  await run('works save and copy',async()=>{await click('b-works');await page.locator('#w-name').fill('Test project');await click('w-save');await page.waitForFunction(()=>!!workId);await click('w-copy');await page.waitForFunction(async()=> (await tx('readonly',s=>s.getAll())).filter(d=>d.name==='Test project').length>=2)});
  await run('project export/import',async()=>{await click('w-export');await page.waitForFunction(()=>nativeCalls.some(x=>x[0]==='save'&&x[2]==='application/json'));const d=await page.evaluate(()=>JSON.stringify(pack()));await click('w-import');await page.locator('#w-file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(d)});await page.waitForFunction(()=>document.getElementById('w-msg').textContent.includes('تم استيراد المشروع'));await click('w-close')});
  await run('slots save and next',async()=>{await click('slot-save');await click('slot-enter')});
+ await run('responsive layout / dark mode / dialog',async()=>{
+  for(const [width,height] of [[320,640],[360,800],[430,900],[823,384],[768,1024]]){
+   await page.setViewportSize({width,height});
+   for(const mode of ['light','dark']){
+    await page.emulateMedia({colorScheme:mode});
+    await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--usable-height')===Math.round(window.visualViewport?.height||innerHeight)+'px');
+    const layout=await page.evaluate(()=>{const rect=id=>document.getElementById(id).getBoundingClientRect();const stage=rect('stage'),sheet=rect('sheet'),nav=document.querySelector('nav').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth>innerWidth+1,stage:stage.height,stageBottom:stage.bottom,sheetTop:sheet.top,sheetBottom:sheet.bottom,navTop:nav.top,sheetVisible:!document.getElementById('sheet').hidden,save:rect('b-save').width}});
+    assert(!layout.overflow,'Horizontal overflow '+width+' '+mode);
+    assert(layout.stage>=40,'Image area too small '+width+' '+mode);
+    assert(layout.save>=43,'Save target too small');
+    if(layout.sheetVisible){assert(layout.stageBottom<=layout.sheetTop+1,'Sheet overlaps image');assert(layout.sheetBottom<=layout.navTop+1,'Sheet overlaps navigation');}
+    await click('b-save');assert(await page.locator('#save-format-dialog').isVisible());const box=await page.locator('#save-format-dialog').boundingBox();assert(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1,'Dialog outside viewport');await click('save-format-cancel');
+   }
+  }
+  await page.setViewportSize({width:430,height:900});await page.emulateMedia({colorScheme:'light'});
+ });
  await run('OCR offline and copy',async()=>{await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:8765/')||route.request().url().startsWith('blob:')?route.continue():route.abort());await click('ocr');await page.waitForFunction(()=>!document.getElementById('ocr').disabled,{},{timeout:120000});assert(await page.evaluate(()=>found.some(f=>/HELLO|123/i.test(f.t))),'No expected OCR result');await page.getByRole('button',{name:'نسخ الكل',exact:true}).evaluate(e=>e.click());await page.waitForFunction(()=>nativeCalls.some(x=>x[0]==='copy'))});
  console.log(JSON.stringify({results,errors},null,2));await browser.close();if(errors.length||results.some(r=>!r.pass))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exit(1)});
