@@ -165,9 +165,9 @@ jobs:
           p.write_text(s)
           for p in Path('extracted/TextOnImage/app').glob('build.gradle*'):
               s=p.read_text()
-              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>40',s)
+              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>41',s)
               assert n, 'versionCode missing'
-              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"40.0"',s)
+              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"41.0"',s)
               assert n, 'versionName missing'
               p.write_text(s)
           PY
@@ -179,6 +179,26 @@ jobs:
           else
             gradle assembleDebug
           fi
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator startup and lifecycle test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/android-smoke.sh
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-test-diagnostics
+          path: android-test-results/
+          if-no-files-found: ignore
       - name: Optional persistent release signing
         env:
           SIGNING_KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -218,6 +238,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v40-pro.apk
-          tag="v40-pro-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v40-pro.apk --title "TextOnImage V40 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v41-pro.apk
+          tag="v41-pro-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v41-pro.apk --title "TextOnImage V41 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
