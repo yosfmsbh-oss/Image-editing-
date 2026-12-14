@@ -1,6 +1,10 @@
 name: Build APK
 on:
   push:
+    paths:
+      - 'text-on-image-v37.html'
+      - 'TextOnImage-android.zip'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 jobs:
   build:
@@ -19,11 +23,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check editor JavaScript
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, subprocess
+          s=pathlib.Path('text-on-image-v37.html').read_text()
+          assert s.strip().endswith('</html>')
+          for i, script in enumerate(re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>',s)):
+              p=pathlib.Path('/tmp') / ('editor-%s.js' % i)
+              p.write_text(script)
+              subprocess.run(['node','--check',str(p)],check=True)
+          PY
       - name: Extract and build
         shell: bash
         run: |
           unzip -q TextOnImage-android.zip -d extracted
-          cp text-on-image-v36.html extracted/TextOnImage/app/src/main/assets/index.html
+          cp text-on-image-v37.html extracted/TextOnImage/app/src/main/assets/index.html
+          assets=extracted/TextOnImage/app/src/main/assets
+          mkdir -p "$assets/vendor"
+          curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js -o "$assets/vendor/JsBarcode.all.min.js"
+          curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js -o "$assets/vendor/qrcode.min.js"
+          sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js|vendor/JsBarcode.all.min.js|g; s|https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js|vendor/qrcode.min.js|g' "$assets/index.html"
           settings=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
           test -n "$settings"
           cd "$(dirname "$settings")"
@@ -44,6 +64,10 @@ jobs:
         run: |
           apk=$(find extracted -type f -name '*.apk' -path '*/build/outputs/apk/*' -print -quit)
           test -n "$apk"
-          cp "$apk" TextOnImage-v36.apk
-          tag="v36-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v36.apk --title "TextOnImage V36" --notes "Android APK build" --target "$GITHUB_SHA"
+          test -s "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$apksigner"
+          "$apksigner" verify "$apk"
+          cp "$apk" TextOnImage-v37.apk
+          tag="v37-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v37.apk --title "TextOnImage V37 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
