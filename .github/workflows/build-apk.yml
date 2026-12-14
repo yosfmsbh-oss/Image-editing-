@@ -4,6 +4,7 @@ on:
     paths:
       - 'text-on-image-v38.html'
       - 'patches/**'
+      - 'scripts/**'
       - 'TextOnImage-android.zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
@@ -53,7 +54,17 @@ jobs:
           assert end!=-1
           p.write_text(s[:end]+'\n'+patch+'\n'+s[end:])
           PY
-          mkdir -p "$assets/vendor"
+          mkdir -p "$assets/vendor/ocr" "$assets/vendor/fonts"
+          npm install --prefix /tmp/editor-ocr --no-audit --no-fund tesseract.js@5.1.1 tesseract.js-core@5.1.1
+          cp /tmp/editor-ocr/node_modules/tesseract.js/dist/{tesseract.min.js,worker.min.js} "$assets/vendor/ocr/"
+          cp /tmp/editor-ocr/node_modules/tesseract.js-core/tesseract-core*.wasm* "$assets/vendor/ocr/"
+          for lang in ara eng; do
+            curl --fail --location --retry 3 "https://tessdata.projectnaptha.com/4.0.0_fast/${lang}.traineddata.gz" -o "$assets/vendor/ocr/${lang}.traineddata.gz"
+          done
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Regular.ttf' -o "$assets/vendor/fonts/Amiri-Regular.ttf"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf' -o "$assets/vendor/fonts/Amiri-Bold.ttf"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/OFL.txt' -o "$assets/vendor/fonts/OFL.txt"
+          python3 scripts/offline-ocr.py "$assets/index.html"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js -o "$assets/vendor/JsBarcode.all.min.js"
           curl --fail --location --retry 3 https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js -o "$assets/vendor/qrcode.min.js"
           sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js|vendor/JsBarcode.all.min.js|g; s|https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js|vendor/qrcode.min.js|g' "$assets/index.html"
@@ -65,8 +76,10 @@ jobs:
           new='''String path = u.getPath();
                     if (path == null || path.equals("/") || path.equals("/index.html"))
                         return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
-                    if (path.equals("/vendor/JsBarcode.all.min.js") || path.equals("/vendor/qrcode.min.js"))
-                        return new WebResourceResponse("application/javascript", "UTF-8", getAssets().open(path.substring(1)));
+                    if (path.startsWith("/vendor/") && !path.contains("..")) {
+                        String mime = path.endsWith(".js") ? "application/javascript" : path.endsWith(".wasm") ? "application/wasm" : path.endsWith(".ttf") ? "font/ttf" : "application/octet-stream";
+                        return new WebResourceResponse(mime, null, getAssets().open(path.substring(1)));
+                    }
                     return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));'''
           assert old in s
           s=s.replace(old,new)
@@ -151,6 +164,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v39-stage2.apk
-          tag="v39-stage2-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v39-stage2.apk --title "TextOnImage V39 PRO - Stage 2" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v39-stage5.apk
+          tag="v39-stage5-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v39-stage5.apk --title "TextOnImage V39 PRO - Stage 5" --notes "Android APK build" --target "$GITHUB_SHA"
