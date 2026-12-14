@@ -141,6 +141,18 @@ jobs:
           p.write_text(s)
           PY
           python3 scripts/check-editor.py "$assets/index.html"
+          npm install --prefix /tmp/editor-test --no-audit --no-fund playwright@1.51.1
+          /tmp/editor-test/node_modules/.bin/playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$assets" >/tmp/editor-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:8765/index.html -o /dev/null; then break; fi
+            sleep 1
+          done
+          NODE_PATH=/tmp/editor-test/node_modules node scripts/editor-smoke.cjs
+          kill "$server_pid"
+          trap - EXIT
           python3 - <<'PY'
           from pathlib import Path
           import re
