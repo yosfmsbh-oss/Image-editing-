@@ -23,4 +23,8 @@ s=s[:start]+"""(async()=>{
     render();
   }catch(e){console.warn('Local digit font unavailable',e);}
 })();"""+s[end:]
+# Load optional remote fonts asynchronously so they cannot block editor startup.
+import re
+s,n=re.subn(r'<link (href="https://fonts\.googleapis\.com/[^"]+") rel="stylesheet">',lambda m: '<link '+m.group(1)+' rel="stylesheet" media="print" onload="this.media=&#39;all&#39;">',s,count=1)
+assert n, "remote font stylesheet missing"
 p.write_text(s)
