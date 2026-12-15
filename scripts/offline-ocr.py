@@ -15,15 +15,36 @@ async function localReader(){
   const failure=new Promise((_,reject)=>{rejectFailure=reject});
   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('OCR_INIT_TIMEOUT')),45000)});
   const root=new URL('vendor/ocr/',location.href).href;
+  const urls=[];
+  let workerPath=root+'worker.min.js',corePath=root;
+  // Android worker requests may bypass WebView asset interception.
+  // Supply packaged bytes through the restricted native bridge instead.
+  if(window.Android&&typeof Android.readOcrAsset==='function'){
+    const files=['worker.min.js','tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm','ara.traineddata.gz','eng.traineddata.gz'];
+    const map={};
+    try{
+      for(const name of files){
+        const encoded=Android.readOcrAsset(name);
+        if(!encoded)throw new Error('Missing OCR asset: '+name);
+        const raw=atob(encoded),bytes=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+        const url=URL.createObjectURL(new Blob([bytes],{type:name.endsWith('.js')?'application/javascript':name.endsWith('.wasm')?'application/wasm':'application/octet-stream'}));
+        map[name]=url;urls.push(url);
+      }
+      const bootstrap='const assets='+JSON.stringify(map)+';const resolveAsset=u=>{const s=typeof u==="string"?u:u.url;return assets[s.split("?")[0].split("/").pop()]||u};const originalFetch=self.fetch.bind(self);self.fetch=(u,o)=>originalFetch(resolveAsset(u),o);const originalImport=self.importScripts.bind(self);self.importScripts=(...a)=>originalImport(...a.map(resolveAsset));self.importScripts(assets["worker.min.js"]);';
+      workerPath=URL.createObjectURL(new Blob([bootstrap],{type:'application/javascript'}));urls.push(workerPath);
+      corePath=root+'tesseract-core-lstm.wasm.js';
+    }catch(e){for(const u of urls)URL.revokeObjectURL(u);clearTimeout(timer);throw e}
+  }
   const job=Tesseract.createWorker(['ara','eng'],1,{
-    workerPath:root+'worker.min.js',corePath:root,langPath:root.replace(/\\/$/,''),workerBlobURL:false,
+    workerPath,corePath,langPath:root.replace(/\\/$/,''),workerBlobURL:false,
     cacheMethod:'none',
     logger:m=>{if(!expired&&m.status)sayOcr('جارٍ تجهيز قارئ النصوص… '+Math.round((m.progress||0)*100)+'%')},
     errorHandler:e=>rejectFailure(new Error(String(e)))
   }).then(w=>{if(expired){w.terminate();throw new Error('OCR_INIT_EXPIRED')}return w});
   try{return await Promise.race([job,failure,deadline])}
   catch(e){expired=true;throw e}
-  finally{clearTimeout(timer);expired=true}
+  finally{clearTimeout(timer);expired=true;for(const u of urls)URL.revokeObjectURL(u)}
 }
 async function boundedOCR(task,ms){
   let timer;
