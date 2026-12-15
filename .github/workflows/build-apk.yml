@@ -92,6 +92,23 @@ jobs:
           s=s.replace('Toast.LENGTH_LONG).show());','Toast.LENGTH_LONG).show());\n            return success;')
           assert 'return success;' in s and 'public boolean save(' in s
           methods='''@android.webkit.JavascriptInterface
+              public String readOcrAsset(String name) {
+                  if (name == null || !java.util.Arrays.asList("worker.min.js", "tesseract-core-lstm.wasm.js", "tesseract-core-lstm.wasm", "ara.traineddata.gz", "eng.traineddata.gz").contains(name)) return null;
+                  try (java.io.InputStream in = getAssets().open("vendor/ocr/" + name);
+                       java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                      byte[] buf = new byte[16384];
+                      int n;
+                      while ((n = in.read(buf)) != -1) {
+                          out.write(buf, 0, n);
+                          if (out.size() > 32 * 1024 * 1024) return null;
+                      }
+                      return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+                  } catch (Exception ex) {
+                      android.util.Log.e("LocalOCR", "Cannot read packaged asset", ex);
+                      return null;
+                  }
+              }
+              @android.webkit.JavascriptInterface
               public boolean copyText(String text) {
                   if (text == null || text.length() > 1000000) return false;
                   runOnUiThread(() -> {
@@ -165,9 +182,9 @@ jobs:
           p.write_text(s)
           for p in Path('extracted/TextOnImage/app').glob('build.gradle*'):
               s=p.read_text()
-              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>44',s)
+              s,n=re.subn(r'(versionCode\s*(?:=\s*)?)\d+',r'\g<1>45',s)
               assert n, 'versionCode missing'
-              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"44.0"',s)
+              s,n=re.subn(r'(versionName\s*(?:=\s*)?)[\x22\x27][^\x22\x27]*[\x22\x27]',r'\g<1>"45.0"',s)
               assert n, 'versionName missing'
               p.write_text(s)
           PY
@@ -238,6 +255,6 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$apksigner"
           "$apksigner" verify "$apk"
-          cp "$apk" TextOnImage-v44-pro.apk
-          tag="v44-pro-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" TextOnImage-v44-pro.apk --title "TextOnImage V44 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
+          cp "$apk" TextOnImage-v45-pro.apk
+          tag="v45-pro-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" TextOnImage-v45-pro.apk --title "TextOnImage V45 PRO" --notes "Android APK build" --target "$GITHUB_SHA"
