@@ -8,6 +8,36 @@ def replace(old,new):
     s=s.replace(old,new)
 replace("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js","vendor/ocr/tesseract.min.js")
 replace("Tesseract.createWorker(['ara','eng'])","Tesseract.createWorker(['ara','eng'],1,{workerPath:new URL('vendor/ocr/worker.min.js',location.href).href,corePath:new URL('vendor/ocr/',location.href).href,langPath:new URL('vendor/ocr/',location.href).href.replace(/\\/$/,''),workerBlobURL:false})")
+# Give worker initialization and recognition a bounded lifetime, and surface errors.
+replace("let reader=null;", """let reader=null;
+async function localReader(){
+  let timer,expired=false,rejectFailure;
+  const failure=new Promise((_,reject)=>{rejectFailure=reject});
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('OCR_INIT_TIMEOUT')),45000)});
+  const root=new URL('vendor/ocr/',location.href).href;
+  const job=Tesseract.createWorker(['ara','eng'],1,{
+    workerPath:root+'worker.min.js',corePath:root,langPath:root.replace(/\\/$/,''),workerBlobURL:false,
+    cacheMethod:'none',
+    logger:m=>{if(!expired&&m.status)sayOcr('جارٍ تجهيز قارئ النصوص… '+Math.round((m.progress||0)*100)+'%')},
+    errorHandler:e=>rejectFailure(new Error(String(e)))
+  }).then(w=>{if(expired){w.terminate();throw new Error('OCR_INIT_EXPIRED')}return w});
+  try{return await Promise.race([job,failure,deadline])}
+  catch(e){expired=true;throw e}
+  finally{clearTimeout(timer);expired=true}
+}
+async function boundedOCR(task,ms){
+  let timer;
+  try{return await Promise.race([task,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('OCR_TIMEOUT')),ms)})])}
+  finally{clearTimeout(timer)}
+}""")
+# Replace the already-localized worker expression without depending on Python escape spelling.
+start_worker=s.index("w=reader||(reader=await Tesseract.createWorker(")
+end_worker=s.index("\n",start_worker)
+s=s[:start_worker]+"w=reader||(reader=await localReader());"+s[end_worker:]
+replace("await loadScript('vendor/ocr/tesseract.min.js')","await boundedOCR(loadScript('vendor/ocr/tesseract.min.js'),15000)")
+replace("await readAll(w,pic,(i,n)=>sayOcr('جارٍ قراءة النص… ('+i+'/'+n+')'))","await boundedOCR(readAll(w,pic,(i,n)=>sayOcr('جارٍ قراءة النص… ('+i+'/'+n+')')),90000)")
+replace("if(w){w.terminate();reader=null}sayOcr('تعذّرت القراءة. تأكد من اتصال الإنترنت وحاول مرة أخرى.')","if(w){w.terminate();reader=null}console.error('Local OCR failed',e);sayOcr('تعذّرت القراءة المحلية. أعد المحاولة. '+(String(e).includes('TIMEOUT')?'انتهت مهلة القارئ.':''))")
+replace("sayOcr('جارٍ قراءة الأرقام الهندية…');","/* No separate Persian model. */")
 replace("try{await readHindi(pic)}catch(e){}","/* Persian OCR disabled by request. */")
 replace("أول مرة تحتاج وقتًا واتصالًا بالإنترنت.","تعمل القراءة محليًا دون اتصال.")
 start=s.index("(async()=>{",s.index("/* digits are always drawn in Amiri"))
